@@ -20,7 +20,7 @@ function h(tag,attrs,...kids){
 }
 const CH='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const MAXPAL=62;
-const MAXSIZE=256;
+const MAXSIZE=512;
 function hex2rgb(hx){ hx=String(hx).replace('#',''); if(hx.length===3) hx=hx.split('').map(c=>c+c).join(''); const n=parseInt(hx,16)||0; return [(n>>16)&255,(n>>8)&255,n&255]; }
 function rgb2hex(r,g,b){ return '#'+[r,g,b].map(v=>clamp(Math.round(v),0,255).toString(16).padStart(2,'0')).join(''); }
 const isHex=s=>/^#?[0-9a-fA-F]{6}$/.test(String(s).trim());
@@ -602,4 +602,20 @@ let saveT=null;
 // autosave keeps every open canvas (workspaceData / parseWorkspace in tabs.js)
 function scheduleSave(){ clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem('dotlab.autosave',workspaceData()); }catch(e){} },700); }
 function loadAutosave(){ try{ const s=localStorage.getItem('dotlab.autosave'); return s?parseWorkspace(s):null; }catch(e){ return null; } }
+/* canvas size: grow or crop every cel; (ax, ay) is where the old picture sits, 0 = left/top, .5 = middle, 1 = right/bottom.
+   Linked cels stay linked (each shared array is converted once). Undoable. */
+function resizeCanvas(nw,nh,ax=.5,ay=.5){
+  nw=clamp(nw|0,1,MAXSIZE); nh=clamp(nh|0,1,MAXSIZE); const {w,h:H}=doc; if(nw===w&&nh===H) return false;
+  const ox=Math.round((nw-w)*ax), oy=Math.round((nh-H)*ay);
+  return docChange(()=>{
+    const done=new Map();
+    const conv=c=>{ if(done.has(c)) return done.get(c); const o=new Uint8Array(nw*nh);
+      for(let y=0;y<H;y++){ const ty=y+oy; if(ty<0||ty>=nh) continue; for(let x=0;x<w;x++){ const tx=x+ox; if(tx<0||tx>=nw) continue; o[ty*nw+tx]=c[y*w+x]; } }
+      done.set(c,o); return o; };
+    for(const f of doc.frames) for(const id in f.cels) f.cels[id]=conv(f.cels[id]);
+    doc.w=nw; doc.h=nh;
+    const C=doc.comp; if(C){ C.slice=fitSlice(C.slice,nw,nh); C.pad=fitPad(C.pad,nw,nh); if(C.opts){ C.opts.w=nw; C.opts.h=nh; } }
+    setSel(null); ui.lastPt=null;
+  });
+}
 function replaceDoc(nd){ if(!nd.tags) nd.tags=[]; ui.playTag=-1; docChange(()=>{ doc=nd; ui.layer=doc.layers.length-1; ui.frame=0; }); setSel(null); ui.lastPt=null; resetTL(); fitView(); }

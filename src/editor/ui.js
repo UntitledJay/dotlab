@@ -118,10 +118,39 @@ $('#modal').addEventListener('pointerdown',e=>{ if(e.target.id==='modal') closeM
 function newDialog(){
   let W=doc.w, H=doc.h;
   const wi=h('input',{type:'number',min:1,max:MAXSIZE,value:W,'aria-label':'너비',style:'width:80px'}), hi=h('input',{type:'number',min:1,max:MAXSIZE,value:H,'aria-label':'높이',style:'width:80px'});
-  const sizes=h('div',{class:'sizes'},[8,16,24,32,48,64,128].map(s=>h('button',{class:'btn sm',text:`${s}×${s}`,onclick:()=>{ wi.value=s; hi.value=s; }})));
+  const sizes=h('div',{class:'sizes'},[8,16,24,32,48,64,128,256].map(s=>h('button',{class:'btn sm',text:`${s}×${s}`,onclick:()=>{ wi.value=s; hi.value=s; }})),
+    WIDE.map(([a,b])=>h('button',{class:'btn sm',text:`${a}×${b}`,title:'넓은 화면 (16:9)',onclick:()=>{ wi.value=a; hi.value=b; }})));
   const ps=h('select',{'aria-label':'팔레트'},h('option',{value:'',text:'지금 쓰는 팔레트 유지'}),Object.keys(PRESETS).map(k=>h('option',{value:k,text:k})));
   modal({title:'새 캔버스',body:h('div',{style:'display:flex;flex-direction:column;gap:10px'},sizes,h('div',{class:'row2'},h('label',null,'너비',wi),h('label',null,'높이',hi),h('span',{class:'hint',text:`최대 ${MAXSIZE}px`})),h('label',{class:'row2',style:'color:var(--muted)'},'팔레트 ',ps),h('p',{class:'hint',text:'새 탭으로 열립니다. 지금 캔버스는 원래 탭에 그대로 남습니다.'})),
     actions:[{label:'취소'},{label:'만들기',primary:true,onClick:()=>{ const w=clamp(wi.value|0,1,MAXSIZE), hh=clamp(hi.value|0,1,MAXSIZE); const pal=ps.value?PRESETS[ps.value]:doc.palette; openDoc(makeDoc(w,hh,pal,L('새 작품'))); ui.primary=Math.min(1,doc.palette.length); ui.secondary=0; renderColors(); renderPalette(); }}]});
+}
+const WIDE=[[64,36],[128,72],[256,144],[320,180],[480,270]];
+// 캔버스 크기: change the open canvas's size, choosing where the existing picture sits
+function canvasSizeDialog(){
+  const W0=doc.w, H0=doc.h; let ax=.5, ay=.5, lockRatio=false;
+  const wi=h('input',{type:'number',min:1,max:MAXSIZE,value:W0,'aria-label':'너비',style:'width:80px'}), hi=h('input',{type:'number',min:1,max:MAXSIZE,value:H0,'aria-label':'높이',style:'width:80px'});
+  const lock=h('input',{type:'checkbox','aria-label':'비율 유지'});
+  const info=h('p',{class:'hint'});
+  const anchors=h('div',{class:'anchors',role:'group','aria-label':'기존 그림 위치'});
+  const ANAMES=[['왼쪽 위','위','오른쪽 위'],['왼쪽','가운데','오른쪽'],['왼쪽 아래','아래','오른쪽 아래']];
+  const paintAnchors=()=>{ anchors.textContent=''; for(let r=0;r<3;r++) for(let c=0;c<3;c++){ const on=ax===c/2&&ay===r/2;
+    anchors.append(h('button',{class:'anc'+(on?' on':''),'aria-pressed':String(on),title:ANAMES[r][c],'aria-label':ANAMES[r][c],onclick:()=>{ ax=c/2; ay=r/2; paintAnchors(); }})); } };
+  const upd=()=>{ const w=clamp(wi.value|0,1,MAXSIZE), hh=clamp(hi.value|0,1,MAXSIZE);
+    info.textContent=w<W0||hh<H0?`지금 ${W0}×${H0} → ${w}×${hh}. 캔버스 밖으로 나가는 픽셀은 잘립니다(Ctrl+Z로 되돌릴 수 있음).`:`지금 ${W0}×${H0} → ${w}×${hh}. 늘어난 부분은 투명으로 채워집니다.`; };
+  wi.addEventListener('input',()=>{ if(lock.checked) hi.value=Math.max(1,Math.round((wi.value|0)*H0/W0)); upd(); });
+  hi.addEventListener('input',()=>{ if(lock.checked) wi.value=Math.max(1,Math.round((hi.value|0)*W0/H0)); upd(); });
+  const set=(w,hh)=>{ wi.value=w; hi.value=hh; upd(); };
+  const quick=h('div',{class:'sizes'},
+    h('button',{class:'btn sm',text:'가로 2배',onclick:()=>set(Math.min(MAXSIZE,W0*2),H0)}),
+    h('button',{class:'btn sm',text:'세로 2배',onclick:()=>set(W0,Math.min(MAXSIZE,H0*2))}),
+    h('button',{class:'btn sm',text:'둘레 +8px',onclick:()=>set(Math.min(MAXSIZE,W0+16),Math.min(MAXSIZE,H0+16))}),
+    WIDE.map(([a,b])=>h('button',{class:'btn sm',text:`${a}×${b}`,title:'넓은 화면 (16:9)',onclick:()=>set(a,b)})));
+  paintAnchors(); upd();
+  modal({title:'캔버스 크기',body:h('div',{style:'display:flex;flex-direction:column;gap:10px'},quick,
+      h('div',{class:'row2'},h('label',null,'너비',wi),h('label',null,'높이',hi),h('label',null,lock,'비율 유지'),h('span',{class:'hint',text:`최대 ${MAXSIZE}px`})),
+      h('div',{class:'row2',style:'align-items:flex-start'},h('span',{class:'hint',style:'min-width:92px',text:'기존 그림 위치'}),anchors),info),
+    actions:[{label:'취소'},{label:'적용',primary:true,onClick:()=>{ const w=clamp(wi.value|0,1,MAXSIZE), hh=clamp(hi.value|0,1,MAXSIZE);
+      if(resizeCanvas(w,hh,ax,ay)!==false){ fitView(); toast(`캔버스를 ${w}×${hh}로 바꿨습니다. Ctrl+Z로 되돌릴 수 있습니다.`); } }}]});
 }
 function editColor(v,isNew){
   if(!isNew&&!v){ toast('투명은 편집할 수 없습니다. 다른 색을 고르세요.'); return; }
@@ -155,7 +184,7 @@ function rampDialog(){
 }
 function helpDialog(){
   const mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent);
-  const rows=[['연필 · 지우개 · 채우기 · 스포이드','B E G I'],['직선 · 사각형 · 원','L U O'],['사각 선택 · 마술봉 · 이동 · 화면 이동','M W V H'],['주/보조 색 바꾸기','X'],['브러시 크기','[ ]'],['화면 이동 (가운데 버튼 드래그도 가능)','Space + 드래그'],['확대 / 축소','휠 · \\+ −'],['화면에 맞춤','0'],['실행 취소 / 다시 실행','Ctrl+Z / Ctrl+Shift+Z'],['전체 선택 · 선택 해제','Ctrl+A · Esc'],['복사 / 새 레이어로 붙여넣기','Ctrl+C / Ctrl+V'],['선택 영역 지우기','Delete'],['이전 / 다음 프레임',', .'],['애니메이션 재생 / 정지','Enter'],['프로젝트 저장','Ctrl+S']];
+  const rows=[['연필 · 지우개 · 채우기 · 스포이드','B E G I'],['직선 · 사각형 · 원','L U O'],['사각 선택 · 마술봉 · 이동 · 화면 이동','M W V H'],['주/보조 색 바꾸기','X'],['브러시 크기','[ ]'],['화면 이동 (가운데 버튼 드래그도 가능)','Space + 드래그'],['확대 / 축소','휠 · \\+ −'],['화면에 맞춤','0'],['실행 취소 / 다시 실행','Ctrl+Z / Ctrl+Shift+Z'],['전체 선택 · 선택 해제','Ctrl+A · Esc'],['복사 / 새 레이어로 붙여넣기','Ctrl+C / Ctrl+V'],['선택 영역 지우기','Delete'],['이전 / 다음 프레임',', .'],['애니메이션 재생 / 정지','Enter'],['프로젝트 저장','Ctrl+S'],['캔버스 크기','Ctrl+Alt+C']];
   // every key gets its own keycap; '/', '·' and words such as 「드래그」 stay plain text
   const caps=spec=>h('span',{class:'kcaps'},spec.split(' ').flatMap(tok=>{
     if(tok==='/'||tok==='·') return [h('span',{text:tok})];

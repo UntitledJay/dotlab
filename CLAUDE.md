@@ -72,7 +72,7 @@ docs/plan.html          기획서
 
 ```js
 doc = {
-  name, w, h,                       // 캔버스 최대 256×256 (MAXSIZE)
+  name, w, h,                       // 캔버스 최대 512×512 (MAXSIZE). 크기 바꾸기는 resizeCanvas(w, h, ax, ay)
   palette: ['#rrggbb', ...],        // 최대 62색 (MAXPAL, AI 문자표 0-9a-zA-Z 길이)
   layers: [{ id, name, visible, opacity, locked, alphaLock, outline }],  // 아래 → 위 순서. outline: 0 또는 팔레트 값
   frames: [{ dur /*ms*/, name? /*컴포넌트 상태 이름*/, cels: { [layerId]: Uint8Array(w*h) } }],
@@ -90,6 +90,7 @@ doc = {
   - 「내 컴포넌트」: 항목은 `{id,name,kind,w,h,states,savedAt,data: serialize()}`입니다. `libLoad`/`libStore`는 웹에서 localStorage(`dotlab.library`), Figma에서 clientStorage(`library` 메시지)로 다시 선언됩니다. 라이브러리 파일은 `{format:'dotlab-library',version:1,items}`이고 「열기」로도 가져옵니다.
 - **태그**: 프레임을 넣거나 지우면 `shiftTags`가 범위를 맞춥니다. 재생과 GIF는 `playSequence(range)`로 프레임 순서를 만듭니다. 핑퐁은 끝 프레임을 반복하지 않습니다(Aseprite와 같은 방식).
 
+- **캔버스 크기**: `resizeCanvas(nw, nh, ax, ay)`가 모든 cel을 늘리거나 자릅니다(`ax`/`ay`는 기존 그림 위치 0·0.5·1, 링크 셀은 한 번만 바꿔 링크 유지, 컴포넌트면 slice·안쪽 영역을 맞춤). 대화상자는 `canvasSizeDialog`(상태 표시줄의 크기 글자, Ctrl+Alt+C).
 - 픽셀 값 `0`은 투명, `v`는 `palette[v-1]`입니다(인덱스 컬러). 팔레트를 바꾸면 그림 전체가 바뀝니다. 색을 지우거나 순서를 바꿀 때는 `remapAll(map)`으로 모든 cel을 다시 매핑합니다.
 - **열린 캔버스(탭)**: 활성 탭의 문서가 전역 `doc`이고, 나머지는 `TABS.list`에 실행 취소 기록(`hist`/`redoS`를 옮겨 담음)·타임랩스·화면 위치·주/보조 색과 함께 보관됩니다. 문서를 **새로 여는** 곳(새로 만들기, 열기, 이미지 → 새 캔버스, 내 컴포넌트 열기, Figma 선택 편집, 도트 그림에서 템플릿 시작)은 `openDoc(nd)`로 새 탭을 만들고, `replaceDoc(nd)`는 지금 탭의 문서를 바꿉니다(실행 취소 가능). 다른 탭 문서를 읽을 때는 `withDoc(d, fn)`으로 잠깐 전역 `doc`을 바꿉니다. 탭은 최대 12개입니다. 자동 저장은 `{format:'dotlab-workspace',version:1,active,docs:[serialize() 문자열…]}`이고, 예전의 단일 프로젝트 자동 저장도 읽습니다(`parseWorkspace`).
 - 저장 형식(`serialize`/`deserialize`): `{format:'dotlab',version:3,...,tags,comp}`이고(프레임에 `name`이 붙을 수 있음), cel은 RLE 후 base64 문자열이거나, 링크면 `{link: 앞 프레임 번호}`입니다. version 1·2 파일(태그·링크·컴포넌트 없음)도 그대로 읽습니다. 형식을 바꾸면 `version`을 올리고 이전 버전 읽기를 유지합니다. Figma에 넣은 개체의 `pluginData('dotlab')`에도 같은 문자열이 들어갑니다.
@@ -159,7 +160,7 @@ doc = {
 
 | 파일 | 확인하는 것 |
 | --- | --- |
-| `tests/editor.test.mjs` | 픽셀 퍼펙트, 실행 취소, 도형·채우기·이동, 저장 왕복, GIF 디코딩과 LZW 무손실, 폰 폭 레이아웃 |
+| `tests/editor.test.mjs` | 픽셀 퍼펙트, 실행 취소, 도형·채우기·이동, 저장 왕복, GIF 디코딩과 LZW 무손실, 폰 폭 레이아웃, 캔버스 크기(상태 표시줄에서 열기·기존 그림 위치·링크 셀 유지·자르기·실행 취소·512까지·16:9 프리셋) |
 | `tests/grid-detect.test.mjs` | 확대·잘림·JPG·2.5배·투명·1배 이미지에서 원본 격자와 픽셀을 100% 복원, 사진은 사진 모드 |
 | `tests/figma-main.test.mjs` | `figma` 모의 객체로 code.js의 넣기·교체·이름 붙이기·색 스타일·가져오기·저장소, 게시 점검(`check-figma-release`, 임시 ID만 허용) |
 | `tests/v1-features.test.mjs` | 링크 셀(공유·실행 취소·저장 왕복·팔레트 재매핑 한 번만), 태그(범위 이동·핑퐁/역방향 순서·태그 범위 GIF), `.aseprite` 쓰기를 독립 파서 `ase-parser`로 검증, 다시 읽어 원본과 일치, Aseprite가 저장한 실제 파일(`node_modules/ase-parser/indexed.aseprite`)을 독립 파서와 같은 픽셀로 가져오기, RGBA·그룹·링크·태그 파일 가져오기, 타임랩스(AI 단계 표시), 색감 옮기기(두 방식, 미리보기), 숨긴 그룹·사용자 데이터 태그 색·역방향 핑퐁 가져오기, 비어 있는 링크 셀 보존 |

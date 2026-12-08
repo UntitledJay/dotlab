@@ -103,3 +103,35 @@ test('editor core', async () => {
     }
   } finally { await browser.close(); }
 });
+
+test('canvas size', async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const errs = collectErrors(page);
+    await page.goto(webTestPage()); await page.waitForTimeout(400);
+    // the sample: 16×16, bottle cel linked across both frames
+    const before = await page.evaluate(() => ({ px: cel(0, 1)[1 * 16 + 6], linked: doc.frames[0].cels[1] === doc.frames[1].cels[1] }));
+    assert.deepEqual(before, { px: 1, linked: true });
+    // the size in the status bar opens the dialog; widen to 32×16 with the picture on the left
+    await page.click('#stSize');
+    assert.equal(await page.evaluate(() => $('#mTitle').textContent), '캔버스 크기');
+    await page.evaluate(() => { const n = $$('#mBody input[type=number]'); n[0].value = 32; n[0].dispatchEvent(new Event('input'));
+      $$('#mBody .anc')[3].click(); [...$$('#mActions button')].find(b => b.textContent === '적용').click(); });
+    const st = await page.evaluate(() => ({ w: doc.w, h: doc.h, px: cel(0, 1)[1 * 32 + 6], right: cel(0, 1)[1 * 32 + 22], linked: doc.frames[0].cels[1] === doc.frames[1].cels[1], status: $('#stSize').textContent }));
+    assert.deepEqual(st, { w: 32, h: 16, px: 1, right: 0, linked: true, status: '32×16 · 레이어 2개 · 프레임 2개' });
+    // centred growth, then a crop, all undoable
+    await page.evaluate(() => resizeCanvas(40, 24));
+    assert.equal(await page.evaluate(() => cel(0, 1)[5 * 40 + 10]), 1, 'centred: 4px each side');
+    await page.evaluate(() => resizeCanvas(8, 8, 0, 0));
+    assert.equal(await page.evaluate(() => [doc.w, doc.h, cel(0, 1).length].join()), '8,8,64');
+    await page.evaluate(() => { undo(); undo(); undo(); });
+    assert.equal(await page.evaluate(() => [doc.w, doc.h, cel(0, 1)[1 * 16 + 6]].join()), '16,16,1');
+    // larger canvases than before (up to 512) and wide presets in the new-canvas dialog
+    await page.evaluate(() => resizeCanvas(480, 270));
+    assert.equal(await page.evaluate(() => [doc.w, doc.h].join()), '480,270');
+    await page.evaluate(() => newDialog());
+    assert.ok(await page.evaluate(() => $$('#mBody .sizes .btn').some(b => b.textContent === '320×180')));
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); }
+});

@@ -15,6 +15,7 @@ function init(prefs){
 
   $('#bNew').onclick=newDialog; $('#bOpen').onclick=()=>$('#fileOpen').click(); $('#bSave').onclick=saveProject; $('#bExport').onclick=exportDialog;
   $('#fileOpen').addEventListener('change',e=>{ handleFile(e.target.files[0]); e.target.value=''; });
+  $('#stSize').onclick=canvasSizeDialog;
   $('#bUndo').onclick=undo; $('#bRedo').onclick=redo; $('#bHelp').onclick=helpDialog;
   $('#bZoomIn').onclick=()=>zoomStep(1); $('#bZoomOut').onclick=()=>zoomStep(-1); $('#bFit').onclick=fitView;
   toggleBtn('#tGrid','grid'); toggleBtn('#tTile','tile'); toggleBtn('#tMirX','mirrorX'); toggleBtn('#tMirY','mirrorY'); toggleBtn('#tOnion','onion');
@@ -72,7 +73,8 @@ function init(prefs){
     const mod_=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
     if(e.code==='Space'){ if(t.matches&&t.matches('button')) return; e.preventDefault(); if(!spaceDown){ spaceDown=true; view.style.cursor='grab'; } return; }
     if(mod_){
-      if(k==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); }
+      if(k==='c'&&e.altKey){ e.preventDefault(); canvasSizeDialog(); }
+      else if(k==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); }
       else if(k==='y'){ e.preventDefault(); redo(); }
       else if(k==='a'){ e.preventDefault(); selectAll(); }
       else if(k==='c'&&ui.sel){ e.preventDefault(); copySel(); }
